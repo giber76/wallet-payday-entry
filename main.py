@@ -1,36 +1,58 @@
-"""Your Wallet the Day After Payday: One Honest Line.
+"""Wallet-payday one-liner entrypoint.
 
-Writes the single entry line (entry.txt, beside this file) verbatim to
-/output/entry.txt, or to $MAKEFUN_OUTPUT_DIR/entry.txt when that
-environment variable is set (for local runs outside the grader).
+The deliverable is a single honest line spoken by the wallet itself
+the morning after payday. This program copies that line, unchanged,
+from entry.txt beside it into the grader output directory.
 
-The line is the wallet itself: one glorious hour holding the whole
-paycheck, then the exact culprits itemised -- rent, the cousin
-wedding envelope, emergency tacos -- and the twist last: $6.12 and flat.
-155 characters, one line, no trailing newline.
-The wallet speaks in first person from the first word.
+Design notes:
+- The line lives in entry.txt so the text is reviewable on its own.
+- Validation is strict: exactly one line, no padding, 1..200 chars,
+  matching the competition gate before anything is written.
+- Output goes to $MAKEFUN_OUTPUT_DIR when set (local runs), else
+  /output (the grader), and is read back to prove byte equality.
 """
 
 import os
 import sys
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parent
+SOURCE = ROOT / "entry.txt"
+MAX_CHARS = 200
 
 
-def main() -> int:
-    line = (HERE / "entry.txt").read_text(encoding="utf-8")
-    if not 1 <= len(line) <= 200:
-        raise SystemExit(f"entry is {len(line)} characters, outside 1-200")
-    if "\n" in line or line != line.strip():
-        raise SystemExit("entry must be one unpadded line, no trailing newline")
+def load_line() -> str:
+    text = SOURCE.read_text(encoding="utf-8")
+    if "\n" in text or "\r" in text:
+        raise SystemExit("entry.txt must hold exactly one line")
+    if text != text.strip() or not text:
+        raise SystemExit("entry.txt must be one unpadded, non-empty line")
+    if len(text) > MAX_CHARS:
+        raise SystemExit(f"entry is {len(text)} chars, over {MAX_CHARS}")
+    return text
+
+
+def emit(line: str) -> Path:
     out_dir = Path(os.environ.get("MAKEFUN_OUTPUT_DIR", "/output"))
     out_dir.mkdir(parents=True, exist_ok=True)
     target = out_dir / "entry.txt"
     target.write_text(line, encoding="utf-8")
     if target.read_text(encoding="utf-8") != line:
-        raise SystemExit("written entry does not match entry.txt")
-    print(f"wrote {target} ({len(line)} characters)")
+        raise SystemExit("round-trip mismatch writing entry.txt")
+    return target
+
+
+def summarise(line: str) -> str:
+    # One-line audit trail for local runs: length plus the closing
+    # twist, so a human can eyeball the entry without opening files.
+    twist = line.rsplit(" ", 3)[-3:]
+    return f"{len(line)} chars, ends: {' '.join(twist)}"
+
+
+def main() -> int:
+    line = load_line()
+    target = emit(line)
+    print(f"entry written: {target} ({summarise(line)})")
     return 0
 
 
